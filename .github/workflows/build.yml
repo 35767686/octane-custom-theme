@@ -1,0 +1,52 @@
+name: IPA derle
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Derle
+        run: |
+          APP=Payload/Menu.app
+          mkdir -p $APP
+
+          cat > main.m <<'EOF'
+          #import "MenuViewController.m"
+          @interface AppDelegate : UIResponder <UIApplicationDelegate>
+          @property (strong, nonatomic) UIWindow *window;
+          @end
+          @implementation AppDelegate
+          - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
+              self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+              self.window.rootViewController = [MenuViewController new];
+              [self.window makeKeyAndVisible];
+              return YES;
+          }
+          @end
+          int main(int argc, char *argv[]) {
+              @autoreleasepool { return UIApplicationMain(argc, argv, nil, @"AppDelegate"); }
+          }
+          EOF
+
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=12.0 -fobjc-arc \
+            -framework UIKit -framework Foundation main.m -o $APP/Menu
+
+          P=$APP/Info.plist
+          plutil -create xml1 $P
+          plutil -insert CFBundleExecutable -string Menu $P
+          plutil -insert CFBundleIdentifier -string com.ornek.menu $P
+          plutil -insert CFBundleName -string Menu $P
+          plutil -insert CFBundlePackageType -string APPL $P
+          plutil -insert CFBundleShortVersionString -string 1.0 $P
+          plutil -insert CFBundleVersion -string 1 $P
+          plutil -insert MinimumOSVersion -string 12.0 $P
+          plutil -insert LSRequiresIPhoneOS -bool YES $P
+          plutil -insert UILaunchStoryboardName -string "" $P
+
+          codesign -s - $APP
+          zip -r Menu.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Menu-ipa
+          path: Menu.ipa
